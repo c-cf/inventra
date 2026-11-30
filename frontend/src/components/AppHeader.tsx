@@ -47,12 +47,12 @@ export function AppHeader({ user }: AppHeaderProps) {
 
   return (
     <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-        <nav className="flex items-center gap-6">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 sm:py-4">
+        <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/products" className="text-lg font-semibold tracking-tight">
             Inventra
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="-mx-3 flex items-center gap-1 sm:mx-0">
             {SECTIONS.filter((section) => !section.adminOnly || user?.role === "admin").map(
               ({ href, label }) => {
                 const current = isCurrent(pathname, href);

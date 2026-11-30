@@ -39,7 +39,7 @@ export function StockTable({ products, emptyMessage, onAdjust, onHistory }: Read
         <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {products.map((product) => (
             <tr key={product.id}>
-              <td className="px-4 py-3 font-mono text-xs">
+              <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
                 <Link
                   href={`/products/${product.id}`}
                   className="text-indigo-600 hover:underline dark:text-indigo-400"
@@ -48,10 +48,10 @@ export function StockTable({ products, emptyMessage, onAdjust, onHistory }: Read
                 </Link>
               </td>
               <td className="px-4 py-3">{product.name}</td>
-              <td className="px-4 py-3 text-right tabular-nums">
+              <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                 {product.quantity}
                 {product.quantity === 0 && (
-                  <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+                  <span className="ml-2 whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
                     Out of stock
                   </span>
                 )}
