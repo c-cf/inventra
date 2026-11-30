@@ -16,8 +16,8 @@ Testing documentation: **[Test plan](docs/TEST_PLAN.md)** · **[Test report](doc
 
 - **Sign-in** with an httpOnly session cookie (no token in page scripts), sign-out, server-side route guard, uniform login timing and throttling of repeated failed logins.
 - **Roles:** `admin` and `staff`. Admins manage users (`/users`) and are the only ones who can delete products; everyone can change their own password (`/account`).
-- **Products:** create, list, search by name/SKU, paginate (API), edit and delete on a detail page (`/products/{id}`); ordered products can't be deleted.
-- **Inventory:** stock adjustments with a reason, an audit trail of stock movements, low-stock filter; stock can never go negative.
+- **Products** (`/products`): the catalogue; add a product in a dialog, search by name/SKU as you type, paginate (API), edit and delete on a detail page (`/products/{id}`); ordered products can't be deleted.
+- **Stock** (`/stock`): what is on hand with search and a low-stock threshold; adjust stock with a reason in a dialog (from a row or the page) and view each product's movement history; stock can never go negative.
 - **Orders:** place an order with several lines (stock is taken atomically, all or nothing), list and filter by status, order detail page, `pending → paid → shipped`, and cancelling (before shipping) puts the stock back.
 
 Seeded accounts for local use: `admin` / `admin123` and `staff` / `staff123`.
@@ -47,7 +47,7 @@ inventra/
 │   └── pyproject.toml       # deps, pytest, coverage and ruff config (managed by uv)
 ├── frontend/
 │   ├── src/
-│   │   ├── app/             # routes: /login, /products(/[id]), /orders(/new, /[id]), /users, /account
+│   │   ├── app/             # routes: /login, /products(/[id]), /stock, /orders(/new, /[id]), /users, /account
 │   │   ├── components/      # forms, tables and detail views, each with a *.test.tsx
 │   │   ├── lib/             # api.ts (typed client), useAuthedLoad, formatting, validation helpers
 │   │   └── proxy.ts         # redirects requests without a session cookie to /login

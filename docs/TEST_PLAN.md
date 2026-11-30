@@ -20,7 +20,7 @@ hosted environment.
 | F2  | Login hardening: uniform timing, failed-login throttle         | `services/auth.py`, `login_throttle.py`                          |
 | F3  | Roles and user management, password change                     | `routers/users.py`, `/users`, `/account`                         |
 | F4  | Products: create, list, search, paginate, edit, delete         | `routers/products.py`, `repositories/products.py`, product pages |
-| F5  | Inventory: stock adjustments, movement history, low-stock filter | `adjust_stock`, `StockAdjustmentForm`, `StockMovementHistory`    |
+| F5  | Inventory: stock adjustments, movement history, low-stock filter | `adjust_stock`, the `/stock` page, `StockAdjustmentForm`, `StockMovementHistory` |
 | F6  | Orders: place, list, filter, status changes, cancel restocks   | `services/orders.py`, `routers/orders.py`, order pages           |
 | F7  | Input validation and robustness (bounds, malformed input)      | `schemas/*`, `errors.py`, client-side validation                 |
 | F8  | Packaging: Docker Compose stack                                | `Dockerfile`s, `docker-compose.yml`                              |
@@ -68,7 +68,7 @@ and invalid classes and tested at their edges:
 | Username                       | 3 and 150 characters              | 2, 151, a space                  | `test_users.py`, `UserCreateForm.test.tsx` |
 | Order line quantity            | 1                                 | 0, -1, 1.5, 10^20                | `test_orders.py`, `OrderForm.test.tsx` |
 | Ids in paths and bodies        | ids returned by the API           | 10^20 (overflows SQLite)         | `test_orders.py`, `test_products_query.py`, `test_users.py` |
-| Low-stock threshold            | quantity == threshold is *not* low | negative, fractional, blank      | `page.inventory.test.tsx`, `test_inventory.py` |
+| Low-stock threshold            | quantity == threshold is *not* low; blank means no filter | negative, fractional | `stock/page.test.tsx`, `test_inventory.py` |
 | Product price                  | typical prices with cents (9.99, 12.5) | -1, 2,000,000,000, infinity (`1e309`); client: above 1,000,000,000 | `test_products.py`, `test_products_query.py`, `ProductEditForm.test.tsx` |
 | Search text                    | `%`, `_`, `!` matched literally; non-ASCII names; blank or whitespace means no filter | (the 100-character limit is enforced by the schema but not tested) | `test_products_query.py` |
 
@@ -109,8 +109,9 @@ route ids, cross-site requests with the session cookie, a wildcard CORS origin.
 **Concurrency and timing.** Order status uses compare-and-set (a stale read
 cannot cancel twice — `test_orders_service.py`); login attempts are counted
 before bcrypt so parallel guesses are capped (`test_login_throttle_unit.py`);
-the UI drops stale responses, blocks double submits and disables filters while
-a request is in flight (component tests with deferred promises).
+the UI drops stale responses (a filter answer that lands after a newer one
+is ignored), blocks double submits, and debounces typed filters (component
+tests with deferred promises and a fake clock).
 
 **Atomicity.** A failed order or cancellation leaves no partial rows, checked on
 a reused connection that commits unrelated work afterwards
@@ -184,8 +185,8 @@ Every fix for a behavioural defect starts with a failing test that reproduces it
 | F1 | `test_auth.py`, `test_cookie_auth.py`, `test_security.py`, `test_cors.py`, `test_health.py` | `api.session.test.ts`, `api.test.ts`, `proxy.test.ts`, `useAuthedLoad.test.tsx`, `LoginForm.test.tsx`, `login/page.test.tsx`, `AppHeader.test.tsx`, page redirect tests | `auth.spec.ts` |
 | F2 | `test_auth_service.py`, `test_login_throttle.py`, `test_login_throttle_unit.py`, `test_config.py` | — | — |
 | F3 | `test_users.py`, `test_users_repository.py`, `test_password_change.py`, `test_staff_access.py`, `test_seed.py`, `test_case_insensitive.py`, `test_existing_database.py` | `UserCreateForm`, `UserTable`, `ChangePasswordForm`, `users/page`, `account/page`, `passwords.test.ts`, `api.users.test.ts` | `roles.spec.ts` |
-| F4 | `test_products.py`, `test_products_query.py`, `test_products_repository.py`, `test_case_insensitive.py`, `test_existing_database.py` | `ProductForm`, `ProductTable`, `ProductEditForm`, `ProductDetail`, `products/page.test.tsx`, `page.search.test.tsx`, `products/page.activity.test.tsx`, `products/[id]/page.test.tsx`, `api.products.test.ts` | `products.spec.ts`, `inventory.spec.ts` |
-| F5 | `test_inventory.py` | `StockAdjustmentForm`, `StockMovementHistory`, `page.inventory.test.tsx` | `inventory.spec.ts` |
+| F4 | `test_products.py`, `test_products_query.py`, `test_products_repository.py`, `test_case_insensitive.py`, `test_existing_database.py` | `ProductForm`, `ProductTable`, `ProductEditForm`, `ProductDetail`, `Dialog`, `SearchInput`, `products/page.test.tsx`, `page.search.test.tsx`, `products/page.activity.test.tsx`, `products/[id]/page.test.tsx`, `api.products.test.ts` | `products.spec.ts`, `inventory.spec.ts` |
+| F5 | `test_inventory.py` | `StockAdjustmentForm`, `StockMovementHistory`, `StockTable`, `stock/page.test.tsx`, `stock/page.activity.test.tsx` | `inventory.spec.ts` |
 | F6 | `test_orders.py`, `test_orders_service.py` | `OrderForm`, `OrderTable`, `OrderStatusActions`, `OrderDetail`, `orders/*page.test.tsx`, `orders/page.activity.test.tsx`, `api.orders.test.ts` | `orders.spec.ts`, `roles.spec.ts` |
 | F7 | out-of-range and validation tests in each module | form validation tests | — |
 | F8 | — | — | CI `docker` job |
