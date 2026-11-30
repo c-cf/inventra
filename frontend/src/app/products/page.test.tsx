@@ -1,17 +1,9 @@
-
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProductsPage from "@/app/products/page";
-import {
-  ApiError,
-  adjustStock,
-  createProduct,
-  fetchMe,
-  fetchProducts,
-  fetchStockMovements,
-} from "@/lib/api";
+import { ApiError, createProduct, fetchMe, fetchProducts, type Product } from "@/lib/api";
 import { hardNavigate } from "@/lib/hardNavigate";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -19,17 +11,15 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   fetchMe: vi.fn(),
   fetchProducts: vi.fn(),
   createProduct: vi.fn(),
-  adjustStock: vi.fn(),
-  fetchStockMovements: vi.fn(),
 }));
 
-const alice = {
-  id: 1,
-  username: "alice",
-  role: "admin",
-};
+vi.mock("next/navigation", () => ({ usePathname: () => "/products" }));
 
-const keyboard = {
+type User = ReturnType<typeof userEvent.setup>;
+
+const alice = { id: 1, username: "alice", role: "admin" };
+
+const keyboard: Product = {
   id: 1,
   sku: "KB-001",
   name: "Mechanical Keyboard",
@@ -38,19 +28,36 @@ const keyboard = {
   created_at: "2026-01-01",
 };
 
-beforeEach(() => {
-  window.localStorage.clear();
+const mouse: Product = { id: 2, sku: "MS-002", name: "Mouse", price: 25, quantity: 10, created_at: "2026-11-09" };
 
-  vi.mocked(fetchStockMovements).mockReset();
-  vi.mocked(fetchMe).mockReset();
+async function renderPage(): Promise<User> {
+  vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
+  render(<ProductsPage />);
+  await screen.findByRole("cell", { name: "Mechanical Keyboard" });
+  return userEvent.setup();
+}
+
+async function createInDialog(user: User, fields = { sku: "MS-002", name: "Mouse", price: "25", quantity: "10" }) {
+  await user.click(screen.getByRole("button", { name: "Add product" }));
+  const dialog = screen.getByRole("dialog", { name: "Add product" });
+  await user.type(within(dialog).getByLabelText("SKU"), fields.sku);
+  await user.type(within(dialog).getByLabelText("Name"), fields.name);
+  await user.type(within(dialog).getByLabelText("Price"), fields.price);
+  await user.type(within(dialog).getByLabelText("Quantity"), fields.quantity);
+  await user.click(within(dialog).getByRole("button", { name: "Create product" }));
+  return dialog;
+}
+
+beforeEach(() => {
+  vi.mocked(fetchMe).mockReset().mockResolvedValue(alice);
   vi.mocked(fetchProducts).mockReset();
   vi.mocked(createProduct).mockReset();
-  vi.mocked(adjustStock).mockReset();
 });
 
 describe("ProductsPage", () => {
   it("redirects to /login when there is no session", async () => {
     vi.mocked(fetchMe).mockRejectedValue(new ApiError(401, "Not authenticated"));
+    vi.mocked(fetchProducts).mockRejectedValue(new ApiError(401, "Not authenticated"));
 
     render(<ProductsPage />);
 
@@ -58,253 +65,113 @@ describe("ProductsPage", () => {
   });
 
   it("shows the signed-in user and the product list", async () => {
+    await renderPage();
 
-    vi.mocked(fetchMe).mockResolvedValue(alice);
-    vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
-
-    render(<ProductsPage />);
-
-    expect(
-      await screen.findByText("Mechanical Keyboard"),
-    ).toBeInTheDocument();
-
+    expect(screen.getByRole("heading", { level: 1, name: "Products" })).toBeInTheDocument();
     expect(screen.getByText("alice")).toBeInTheDocument();
-    expect(fetchProducts).toHaveBeenCalledWith({}); // no search or threshold yet
-  });
-
-  it("sends a rejected session to /login", async () => {
-
-    vi.mocked(fetchMe).mockRejectedValue(
-      new ApiError(401, "Not authenticated"),
-    );
-
-    vi.mocked(fetchProducts).mockRejectedValue(
-      new ApiError(401, "Not authenticated"),
-    );
-
-    render(<ProductsPage />);
-
-    await waitFor(() => {
-      expect(hardNavigate).toHaveBeenCalledWith("/login");
-    });
+    expect(screen.getByText("1 product")).toHaveAttribute("aria-live", "polite"); // heard as it changes
+    expect(fetchProducts).toHaveBeenCalledWith({}); // no search yet
   });
 
   it("shows an error when the backend cannot be reached", async () => {
-
-    vi.mocked(fetchMe).mockRejectedValue(
-      new TypeError("Failed to fetch"),
-    );
-
-    vi.mocked(fetchProducts).mockRejectedValue(
-      new TypeError("Failed to fetch"),
-    );
+    vi.mocked(fetchMe).mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.mocked(fetchProducts).mockRejectedValue(new TypeError("Failed to fetch"));
 
     render(<ProductsPage />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /failed to fetch/i,
-    );
-
+    expect(await screen.findByRole("alert")).toHaveTextContent(/failed to fetch/i);
     expect(hardNavigate).not.toHaveBeenCalled();
   });
 
-  it("adds a newly created product to the table", async () => {
+  it("keeps the new-product form in a dialog until the user asks for it", async () => {
+    await renderPage();
 
-    vi.mocked(fetchMe).mockResolvedValue(alice);
-    vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
+    expect(screen.queryByLabelText("SKU")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 
-    const mouse = {
-      id: 2,
-      sku: "MS-002",
-      name: "Mouse",
-      price: 25,
-      quantity: 10,
-      created_at: "2026-11-09",
-    };
-
+  it("adds a product created in the dialog to the list and confirms it", async () => {
     vi.mocked(createProduct).mockResolvedValue(mouse);
+    const user = await renderPage();
 
-    render(<ProductsPage />);
+    await createInDialog(user);
 
-    await screen.findByText("Mechanical Keyboard");
+    expect(createProduct).toHaveBeenCalledWith({ sku: "MS-002", name: "Mouse", price: 25, quantity: 10 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("cell", { name: "Mouse" })).toBeInTheDocument();
+    expect(screen.getByText("2 products")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Added Mouse (MS-002).");
+  });
 
-    const user = userEvent.setup();
+  it("dismisses the confirmation", async () => {
+    vi.mocked(createProduct).mockResolvedValue(mouse);
+    const user = await renderPage();
+    await createInDialog(user);
+    await screen.findByRole("status");
 
-    await user.type(screen.getByLabelText(/sku/i), "MS-002");
-    await user.type(screen.getByLabelText(/name/i), "Mouse");
-    await user.type(screen.getByLabelText(/price/i), "25");
-    await user.type(screen.getByLabelText(/quantity/i), "10");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
 
-    await user.click(
-      screen.getByRole("button", { name: /add product/i }),
-    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
 
-    expect(createProduct).toHaveBeenCalledWith({
-      sku: "MS-002",
-      name: "Mouse",
-      price: 25,
-      quantity: 10,
-    });
+  it("keeps the dialog open with the API's message when the SKU is taken", async () => {
+    vi.mocked(createProduct).mockRejectedValue(new ApiError(409, "SKU already exists"));
+    const user = await renderPage();
 
-    expect(await screen.findByText("Mouse")).toBeInTheDocument();
-    expect(screen.getByText("2 items")).toBeInTheDocument();
+    const dialog = await createInDialog(user, { sku: "KB-001", name: "Keyboard", price: "89", quantity: "5" });
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("SKU already exists");
+    expect(screen.getByText("1 product")).toBeInTheDocument();
+  });
+
+  it("closes the dialog without creating anything on Cancel", async () => {
+    const user = await renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Add product" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(createProduct).not.toHaveBeenCalled();
   });
 
   it("sends the user to /login when creating a product is rejected with 401", async () => {
+    vi.mocked(createProduct).mockRejectedValue(new ApiError(401, "Not authenticated"));
+    const user = await renderPage();
 
-    vi.mocked(fetchMe).mockResolvedValue(alice);
-    vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
+    await createInDialog(user);
 
-    vi.mocked(createProduct).mockRejectedValue(
-      new ApiError(401, "Not authenticated"),
-    );
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith("/login"));
+  });
+
+  it("leaves adjustments, the low-stock threshold and movement history to /stock", async () => {
+    await renderPage();
+
+    expect(screen.queryByLabelText(/low stock/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /adjust/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /history/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/stock change|movement/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open until a slow create answers, then confirms it", async () => {
+    let finish: (product: Product) => void = () => {};
+    vi.mocked(createProduct).mockReturnValue(new Promise((done) => (finish = done)));
+    const user = await renderPage();
+
+    await createInDialog(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByRole("dialog", { name: "Add product" })).toBeInTheDocument();
+    await act(async () => finish(mouse));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Added Mouse (MS-002).");
+  });
+
+  it("says there are no products yet when the catalogue is empty", async () => {
+    vi.mocked(fetchProducts).mockResolvedValue([]);
 
     render(<ProductsPage />);
 
-    await screen.findByText("Mechanical Keyboard");
-
-    const user = userEvent.setup();
-
-    await user.type(screen.getByLabelText(/sku/i), "MS-002");
-    await user.type(screen.getByLabelText(/name/i), "Mouse");
-    await user.type(screen.getByLabelText(/price/i), "25");
-    await user.type(screen.getByLabelText(/quantity/i), "10");
-
-    await user.click(
-      screen.getByRole("button", { name: /add product/i }),
-    );
-
-    await waitFor(() => {
-      expect(hardNavigate).toHaveBeenCalledWith("/login");
-    });
+    expect(await screen.findByText("No products yet.")).toBeInTheDocument();
   });
-
-  // Inventory TDD: Low Stock Filter
-  it("filters products by low stock threshold", async () => {
-
-    vi.mocked(fetchMe).mockResolvedValue(alice);
-
-    vi.mocked(fetchProducts)
-      .mockResolvedValueOnce([keyboard])
-      .mockResolvedValueOnce([]);
-
-    render(<ProductsPage />);
-
-    await screen.findByText("Mechanical Keyboard");
-
-    const user = userEvent.setup();
-
-    await user.type(
-      screen.getByLabelText("Low stock threshold"),
-      "5",
-    );
-
-    await user.click(
-      screen.getByRole("button", { name: "Filter" }),
-    );
-
-    await waitFor(() => {
-      expect(fetchProducts).toHaveBeenCalledWith({ below: 5 });
-    });
-
-    expect(
-      await screen.findByText("No products yet."),
-    ).toBeInTheDocument();
-  });
-
-  // Inventory TDD: Stock Adjustment
-  it("adjusts product stock and updates the displayed quantity", async () => {
-
-    vi.mocked(fetchMe).mockResolvedValue(alice);
-    vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
-
-    vi.mocked(adjustStock).mockResolvedValue({
-      ...keyboard,
-      quantity: 30,
-    });
-
-    render(<ProductsPage />);
-
-    await screen.findByText("Mechanical Keyboard");
-
-    const user = userEvent.setup();
-
-    await user.selectOptions(
-      screen.getByLabelText("Adjust product"),
-      "1",
-    );
-
-    await user.type(
-      screen.getByLabelText("Stock change"),
-      "5",
-    );
-
-    await user.type(
-      screen.getByLabelText("Adjustment reason"),
-      "restock",
-    );
-
-    await user.click(
-      screen.getByRole("button", { name: "Adjust Stock" }),
-    );
-
-    await waitFor(() => {
-      expect(adjustStock).toHaveBeenCalledWith(1,
-        5,
-        "restock",
-      );
-    });
-
-    expect(
-      await screen.findByText("30"),
-    ).toBeInTheDocument();
-  });
-});
-
-
-it("displays stock movement history for a selected product", async () => {
-
-  vi.mocked(fetchMe).mockResolvedValue(alice);
-  vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
-
-  vi.mocked(fetchStockMovements).mockResolvedValue([
-    {
-      id: 1,
-      product_id: 1,
-      change: 5,
-      reason: "restock",
-      created_at: "2026-11-22T10:00:00",
-    },
-    {
-      id: 2,
-      product_id: 1,
-      change: -2,
-      reason: "sold",
-      created_at: "2026-11-22T11:00:00",
-    },
-  ]);
-
-  render(<ProductsPage />);
-
-  await screen.findByText("Mechanical Keyboard");
-
-  const user = userEvent.setup();
-
-  await user.selectOptions(
-    screen.getByLabelText("Movement product"),
-    "1",
-  );
-
-  await user.click(
-    screen.getByRole("button", { name: "View Movements" }),
-  );
-
-  await waitFor(() => {
-    expect(fetchStockMovements).toHaveBeenCalledWith(1);
-  });
-
-  expect(await screen.findByText("restock")).toBeInTheDocument();
-  expect(screen.getByText("sold")).toBeInTheDocument();
-  expect(screen.getByText("+5")).toBeInTheDocument();
-  expect(screen.getByText("-2")).toBeInTheDocument();
 });

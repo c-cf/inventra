@@ -120,6 +120,9 @@ A grader replaying the history will find these; each is also noted in its PR:
 - **#22 118c8de**: the green commit also corrected the red test's import name
   (Next 16.4 exports `unstable_doesMiddlewareMatch`, not the documented
   `unstable_doesProxyMatch`).
+- **Products / Stock split, `fix(ui): keep the header and the product tables
+  readable on a phone`**: styling only (wrapping and `whitespace-nowrap`), with
+  no red test; it was checked in the browser at phone width.
 
 ## 6. Known limitations (accepted)
 

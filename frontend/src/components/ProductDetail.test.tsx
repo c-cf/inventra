@@ -19,6 +19,7 @@ const params = vi.hoisted(() => ({ current: { id: "1" } as Record<string, string
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useParams: () => params.current,
+  usePathname: () => "/products/1",
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => ({

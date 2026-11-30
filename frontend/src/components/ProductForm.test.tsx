@@ -18,7 +18,7 @@ async function fillAndSubmit(fields: { sku?: string; name?: string; price?: stri
   if (fields.name) await user.type(screen.getByLabelText(/name/i), fields.name);
   if (fields.price) await user.type(screen.getByLabelText(/price/i), fields.price);
   if (fields.quantity) await user.type(screen.getByLabelText(/quantity/i), fields.quantity);
-  await user.click(screen.getByRole("button", { name: /add product/i }));
+  await user.click(screen.getByRole("button", { name: "Create product" }));
 }
 
 beforeEach(() => {
@@ -37,7 +37,7 @@ describe("ProductForm", () => {
     await user.type(screen.getByLabelText(/name/i), "Mouse");
     await user.type(screen.getByLabelText(/price/i), "25");
     await user.type(screen.getByLabelText(/quantity/i), "10");
-    await user.click(screen.getByRole("button", { name: /add product/i }));
+    await user.click(screen.getByRole("button", { name: "Create product" }));
 
     expect(createProductMock).toHaveBeenCalledWith({
       sku: "MS-002",
@@ -127,25 +127,40 @@ describe("ProductForm", () => {
 
     await fillAndSubmit({ sku: "MS-002", name: "Mouse", price: "25", quantity: "10" });
 
-    expect(screen.getByRole("button", { name: /adding/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
     resolveCreate(created);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /add product/i })).not.toBeDisabled(),
+      expect(screen.getByRole("button", { name: "Create product" })).not.toBeDisabled(),
     );
   });
 
-  it("clears the form after a successful create", async () => {
-    const created = { id: 10, sku: "MS-002", name: "Mouse", price: 25, quantity: 10, created_at: "2026-11-22" };
-    createProductMock.mockResolvedValue(created);
-    const onCreated = vi.fn();
-    render(<ProductForm onCreated={onCreated} />);
+  it("cancels without calling the API", async () => {
+    const onCancel = vi.fn();
+    render(<ProductForm onCreated={vi.fn()} onCancel={onCancel} />);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(createProductMock).not.toHaveBeenCalled();
+  });
+
+  it("hands a rejected session to the page", async () => {
+    createProductMock.mockRejectedValue(new ApiError(401, "Not authenticated"));
+    const onUnauthorized = vi.fn();
+    render(<ProductForm onCreated={vi.fn()} onUnauthorized={onUnauthorized} />);
 
     await fillAndSubmit({ sku: "MS-002", name: "Mouse", price: "25", quantity: "10" });
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
 
-    expect(screen.getByLabelText(/sku/i)).toHaveValue("");
-    expect(screen.getByLabelText(/name/i)).toHaveValue("");
-    expect(screen.getByLabelText(/price/i)).toHaveValue(null);
-    expect(screen.getByLabelText(/quantity/i)).toHaveValue(null);
+    await waitFor(() => expect(onUnauthorized).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps Cancel disabled while the product is being created", async () => {
+    createProductMock.mockReturnValue(new Promise(() => {}));
+    render(<ProductForm onCreated={vi.fn()} onCancel={vi.fn()} />);
+
+    await fillAndSubmit({ sku: "MS-002", name: "Mouse", price: "25", quantity: "10" });
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
   });
 });

@@ -20,3 +20,8 @@ export function formatTimestamp(value: string): string {
     `${pad(date.getHours())}:${pad(date.getMinutes())}`
   );
 }
+
+/** "1 product", "3 products". */
+export function formatProductCount(count: number): string {
+  return `${count} ${count === 1 ? "product" : "products"}`;
+}

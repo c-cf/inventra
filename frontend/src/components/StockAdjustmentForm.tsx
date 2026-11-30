@@ -1,166 +1,175 @@
 "use client";
 
-import { useLayoutEffect, useState, type FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 
+import { useDialogHold } from "@/components/Dialog";
 import { adjustStock, ApiError, type Product } from "@/lib/api";
 
 type Props = {
   products: Product[];
+  /** The product the form was opened for; the user can still pick another. */
+  initialProductId?: number;
   onAdjusted: (product: Product) => void;
+  onCancel: () => void;
   onUnauthorized: () => void;
 };
 
+const fieldClass =
+  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm shadow-sm outline-none " +
+  "focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 " +
+  "dark:border-zinc-700 dark:bg-zinc-900 dark:focus:ring-indigo-900";
+
+/** A non-zero whole number, or null. */
+function parseChange(text: string): number | null {
+  const amount = Number(text);
+  return text.trim() !== "" && Number.isInteger(amount) && amount !== 0 ? amount : null;
+}
+
+/**
+ * "On hand: 25 → 30" for a valid change to a selected product, in a live region that is
+ * rendered from the start so screen readers announce the text when it appears.
+ */
+function OnHandPreview({ product, change }: { product?: Product; change: number | null }) {
+  const after = product && change !== null ? product.quantity + change : null;
+  return (
+    <div aria-live="polite">
+      {product && after !== null && (
+        <p className={after < 0 ? "text-sm text-red-600" : "text-sm text-zinc-500"}>
+          {`On hand: ${product.quantity} → ${after}${after < 0 ? " (not enough stock)" : ""}`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function StockAdjustmentForm({
   products,
+  initialProductId,
   onAdjusted,
+  onCancel,
   onUnauthorized,
-}: Props) {
-  const [productId, setProductId] = useState("");
+}: Readonly<Props>) {
+  const [productId, setProductId] = useState(initialProductId ? String(initialProductId) : "");
   const [change, setChange] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  // Confirms the last successful adjustment; the product table may be out of view.
-  const [confirmation, setConfirmation] = useState("");
+  const [saving, setSaving] = useState(false);
+  const holdDialog = useDialogHold();
 
-  // Next.js keeps this page mounted while hidden and reloads the products when it is
-  // shown again, so drop the confirmation on the way out before it goes stale.
-  useLayoutEffect(() => {
-    return () => setConfirmation("");
-  }, []);
-  const [loading, setLoading] = useState(false);
-
-  // A selection only counts while the product is still listed (a filter or an
-  // adjustment can remove it); otherwise the select shows the placeholder.
-  const selectedId = products.some((product) => String(product.id) === productId)
-    ? productId
-    : "";
+  // A selection only counts while the product is still listed (the list can be
+  // reloaded while the dialog is open); otherwise the select shows the placeholder.
+  const selected = products.find((product) => String(product.id) === productId);
+  const amount = parseChange(change);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setConfirmation("");
 
-    const amount = Number(change);
-
-    if (
-      !selectedId ||
-      change.trim() === "" ||
-      !Number.isInteger(amount) ||
-      amount === 0
-    ) {
+    if (!selected || amount === null) {
       setError("Select a product and enter a non-zero integer.");
       return;
     }
-
     if (!reason.trim()) {
       setError("Adjustment reason is required.");
       return;
     }
 
     setError("");
-    setLoading(true);
-
+    setSaving(true);
+    holdDialog(true); // closing now would not stop the save
     try {
-      const updated = await adjustStock(
-        Number(selectedId),
-        amount,
-        reason.trim(),
-      );
-
-      onAdjusted(updated);
-      setChange("");
-      setReason("");
-      setConfirmation(`${updated.name} now has ${updated.quantity} in stock.`);
+      onAdjusted(await adjustStock(selected.id, amount, reason.trim()));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
         return;
       }
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Stock adjustment failed.",
-      );
+      setError(err instanceof Error ? err.message : "Stock adjustment failed.");
     } finally {
-      setLoading(false);
+      setSaving(false);
+      holdDialog(false);
     }
   }
 
   return (
-    <section className="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-      <h2 className="text-lg font-semibold">Stock Adjustment</h2>
+    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <div className="space-y-1">
+        <label htmlFor="adjust-product" className="block text-sm font-medium">
+          Product
+        </label>
+        <select
+          id="adjust-product"
+          value={selected ? productId : ""}
+          onChange={(event) => setProductId(event.target.value)}
+          className={fieldClass}
+        >
+          <option value="">Select a product</option>
+          {products.map((product) => (
+            <option key={product.id} value={product.id}>
+              {product.name} ({product.sku})
+            </option>
+          ))}
+        </select>
+      </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div>
-          <label htmlFor="adjust-product" className="mb-1 block text-sm">
-            Adjust product
-          </label>
+      <div className="space-y-1">
+        <label htmlFor="stock-change" className="block text-sm font-medium">
+          Stock change
+        </label>
+        <input
+          id="stock-change"
+          type="number"
+          step="1"
+          inputMode="numeric"
+          value={change}
+          onChange={(event) => setChange(event.target.value)}
+          placeholder="e.g. 5 or -2"
+          aria-describedby="stock-change-hint"
+          // Opened for a product: the change is the first thing left to fill in.
+          data-autofocus={initialProductId ? true : undefined}
+          className={fieldClass}
+        />
+        <p id="stock-change-hint" className="text-xs text-zinc-500">
+          Positive adds stock, negative takes it out.
+        </p>
+        <OnHandPreview product={selected} change={amount} />
+      </div>
 
-          <select
-            id="adjust-product"
-            value={selectedId}
-            onChange={(event) => setProductId(event.target.value)}
-            className="w-full rounded-md border p-2 dark:bg-zinc-900"
-          >
-            <option value="">Select a product</option>
+      <div className="space-y-1">
+        <label htmlFor="adjustment-reason" className="block text-sm font-medium">
+          Reason
+        </label>
+        <input
+          id="adjustment-reason"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="e.g. supplier delivery, damaged, stock count"
+          className={fieldClass}
+        />
+      </div>
 
-            {products.map((product) => (
-              <option key={product.id} value={product.id}>
-                {product.name} ({product.sku})
-              </option>
-            ))}
-          </select>
-        </div>
+      {error && (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+          {error}
+        </p>
+      )}
 
-        <div>
-          <label htmlFor="stock-change" className="mb-1 block text-sm">
-            Stock change
-          </label>
-
-          <input
-            id="stock-change"
-            type="number"
-            step="1"
-            value={change}
-            onChange={(event) => setChange(event.target.value)}
-            placeholder="e.g. 5 or -2"
-            className="w-full rounded-md border p-2 dark:bg-zinc-900"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="adjustment-reason" className="mb-1 block text-sm">
-            Adjustment reason
-          </label>
-
-          <input
-            id="adjustment-reason"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            className="w-full rounded-md border p-2 dark:bg-zinc-900"
-          />
-        </div>
-
+      <div className="flex justify-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={saving}
+          className="rounded-md border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+        >
+          Cancel
+        </button>
         <button
           type="submit"
-          disabled={loading}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          disabled={saving}
+          className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
         >
-          {loading ? "Adjusting..." : "Adjust Stock"}
+          {saving ? "Saving…" : "Save adjustment"}
         </button>
-
-        {error && (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-        )}
-
-        {confirmation && (
-          <p role="status" className="text-sm text-green-700 dark:text-green-400">
-            {confirmation}
-          </p>
-        )}
-      </form>
-    </section>
+      </div>
+    </form>
   );
 }
