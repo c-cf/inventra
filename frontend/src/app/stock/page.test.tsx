@@ -128,6 +128,14 @@ describe("StockPage", () => {
     expect(onHand("KB-001")).toBe("30");
   });
 
+  it("opens a row's adjustment ready to type the change", async () => {
+    const user = await renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Adjust KB-001" }));
+
+    expect(within(screen.getByRole("dialog", { name: "Adjust stock" })).getByLabelText("Stock change")).toHaveFocus();
+  });
+
   it("starts an adjustment without a product from the page's button", async () => {
     const user = await renderPage();
 
@@ -135,6 +143,7 @@ describe("StockPage", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Adjust stock" });
     expect(within(dialog).getByLabelText("Product")).toHaveValue("");
+    expect(within(dialog).getByLabelText("Product")).toHaveFocus();
     expect(within(dialog).getAllByRole("option").map((option) => option.textContent)).toEqual([
       "Select a product",
       "Mechanical Keyboard (KB-001)",

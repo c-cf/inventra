@@ -54,6 +54,19 @@ describe("Dialog", () => {
     expect(screen.getByLabelText("SKU")).toHaveFocus();
   });
 
+  it("puts the focus on the field marked data-autofocus rather than the first one", () => {
+    render(
+      <Dialog title="Adjust stock" onClose={() => {}}>
+        <label htmlFor="harness-product">Product</label>
+        <select id="harness-product" />
+        <label htmlFor="harness-change">Stock change</label>
+        <input id="harness-change" data-autofocus />
+      </Dialog>,
+    );
+
+    expect(screen.getByLabelText("Stock change")).toHaveFocus();
+  });
+
   it("focuses itself when it holds no field", async () => {
     render(
       <Dialog title="History" onClose={() => {}}>
