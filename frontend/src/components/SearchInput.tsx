@@ -2,6 +2,7 @@
 
 import { type FormEvent, type KeyboardEvent, useId, useRef } from "react";
 
+import { isComposing } from "@/lib/keyboard";
 import { useDebouncer } from "@/lib/useDebouncer";
 
 /** How long typing must pause before the search goes out. */
@@ -33,10 +34,13 @@ export function SearchInput({
 }: Readonly<SearchInputProps>) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  // An input method (Zhuyin, Pinyin) is composing: its text is not what the user means yet.
+  const composing = useRef(false);
   const debouncer = useDebouncer(SEARCH_DELAY_MS);
 
   function handleChange(next: string) {
     onChange(next);
+    if (composing.current) return;
     debouncer.later(() => onSearch(next.trim()));
   }
 
@@ -51,7 +55,7 @@ export function SearchInput({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== "Escape" || value === "") return;
+    if (event.key !== "Escape" || value === "" || isComposing(event)) return;
     event.preventDefault();
     clear();
   }
@@ -87,6 +91,13 @@ export function SearchInput({
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => handleChange(event.target.value)}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          composing.current = false;
+          handleChange(event.currentTarget.value);
+        }}
         onKeyDown={handleKeyDown}
         className="w-full rounded-md border border-zinc-300 bg-white py-2 pr-9 pl-9 text-sm shadow-sm outline-none placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:ring-indigo-900 [&::-webkit-search-cancel-button]:appearance-none"
       />

@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useDialogHold } from "@/components/Dialog";
 import { adjustStock, ApiError, type Product } from "@/lib/api";
 
 type Props = {
@@ -24,15 +25,20 @@ function parseChange(text: string): number | null {
   return text.trim() !== "" && Number.isInteger(amount) && amount !== 0 ? amount : null;
 }
 
-/** "On hand: 25 → 30" for a valid change to a selected product. */
+/**
+ * "On hand: 25 → 30" for a valid change to a selected product, in a live region that is
+ * rendered from the start so screen readers announce the text when it appears.
+ */
 function OnHandPreview({ product, change }: { product?: Product; change: number | null }) {
-  if (!product || change === null) return null;
-
-  const after = product.quantity + change;
+  const after = product && change !== null ? product.quantity + change : null;
   return (
-    <p aria-live="polite" className={after < 0 ? "text-sm text-red-600" : "text-sm text-zinc-500"}>
-      {`On hand: ${product.quantity} → ${after}${after < 0 ? " (not enough stock)" : ""}`}
-    </p>
+    <div aria-live="polite">
+      {product && after !== null && (
+        <p className={after < 0 ? "text-sm text-red-600" : "text-sm text-zinc-500"}>
+          {`On hand: ${product.quantity} → ${after}${after < 0 ? " (not enough stock)" : ""}`}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -48,6 +54,7 @@ export function StockAdjustmentForm({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const holdDialog = useDialogHold();
 
   // A selection only counts while the product is still listed (the list can be
   // reloaded while the dialog is open); otherwise the select shows the placeholder.
@@ -68,6 +75,7 @@ export function StockAdjustmentForm({
 
     setError("");
     setSaving(true);
+    holdDialog(true); // closing now would not stop the save
     try {
       onAdjusted(await adjustStock(selected.id, amount, reason.trim()));
     } catch (err) {
@@ -78,6 +86,7 @@ export function StockAdjustmentForm({
       setError(err instanceof Error ? err.message : "Stock adjustment failed.");
     } finally {
       setSaving(false);
+      holdDialog(false);
     }
   }
 
@@ -148,7 +157,8 @@ export function StockAdjustmentForm({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-md border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          disabled={saving}
+          className="rounded-md border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
         >
           Cancel
         </button>

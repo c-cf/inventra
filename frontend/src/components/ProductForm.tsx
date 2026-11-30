@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useDialogHold } from "@/components/Dialog";
 import { ApiError, createProduct, type Product } from "@/lib/api";
 
 type ProductFormProps = {
@@ -23,6 +24,7 @@ export function ProductForm({ onCreated, onCancel, onUnauthorized }: Readonly<Pr
   const [quantity, setQuantity] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const holdDialog = useDialogHold();
 
   function validate(): string | null {
     if (sku.trim() === "") return "SKU is required.";
@@ -43,6 +45,7 @@ export function ProductForm({ onCreated, onCancel, onUnauthorized }: Readonly<Pr
     if (problem) return;
 
     setPending(true);
+    holdDialog(true); // closing now would not stop the create
     try {
       onCreated(
         await createProduct({
@@ -64,6 +67,7 @@ export function ProductForm({ onCreated, onCancel, onUnauthorized }: Readonly<Pr
       );
     } finally {
       setPending(false);
+      holdDialog(false);
     }
   }
 
@@ -142,7 +146,8 @@ export function ProductForm({ onCreated, onCancel, onUnauthorized }: Readonly<Pr
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            disabled={pending}
+            className="rounded-md border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
           >
             Cancel
           </button>

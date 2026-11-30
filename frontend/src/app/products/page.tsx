@@ -55,8 +55,6 @@ export default function ProductsPage() {
           </button>
         </div>
 
-        <Notice message={notice} onDismiss={clearNotice} />
-
         <section aria-label="Product list" className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
             <SearchInput
@@ -67,7 +65,9 @@ export default function ProductsPage() {
               onSearch={(q) => void list.applyFilters({ q })}
               busy={list.filtering}
             />
-            <p className="ml-auto text-sm text-zinc-500">{formatProductCount(products.length)}</p>
+            <p aria-live="polite" className="ml-auto text-sm text-zinc-500">
+              {formatProductCount(products.length)}
+            </p>
           </div>
 
           {list.filterError && (
@@ -82,6 +82,8 @@ export default function ProductsPage() {
           />
         </section>
       </main>
+
+      <Notice message={notice} onDismiss={clearNotice} />
 
       {adding && (
         <Dialog

@@ -21,12 +21,18 @@ type OpenDialog =
   | { kind: "history"; product: Product }
   | null;
 
-/** The threshold `text` asks for: null for none, undefined when it is not valid. */
+const THRESHOLD_ERROR_ID = "low-stock-below-error";
+
+/**
+ * The threshold `text` asks for: null for none, undefined when it is not valid. Digits
+ * only ("1e", "2.5" and "-1" are not), and no larger than a number can exactly hold.
+ */
 function parseThreshold(text: string): number | null | undefined {
   const trimmed = text.trim();
   if (trimmed === "") return null;
+  if (!/^\d+$/.test(trimmed)) return undefined;
   const value = Number(trimmed);
-  return Number.isInteger(value) && value >= 0 ? value : undefined;
+  return Number.isSafeInteger(value) ? value : undefined;
 }
 
 export default function StockPage() {
@@ -91,8 +97,6 @@ export default function StockPage() {
           </button>
         </div>
 
-        <Notice message={notice} onDismiss={clearNotice} />
-
         <section aria-label="Stock levels" className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
             <SearchInput
@@ -109,22 +113,24 @@ export default function StockPage() {
               </label>
               <input
                 id="low-stock-below"
-                type="number"
-                min="0"
-                step="1"
                 inputMode="numeric"
+                autoComplete="off"
+                maxLength={16}
                 placeholder="Any"
                 value={threshold}
                 aria-invalid={thresholdError ? true : undefined}
+                aria-describedby={thresholdError ? THRESHOLD_ERROR_ID : undefined}
                 onChange={(event) => handleThresholdChange(event.target.value)}
                 className="w-24 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 aria-invalid:border-red-500 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:ring-indigo-900"
               />
             </div>
-            <p className="ml-auto text-sm text-zinc-500">{formatProductCount(products.length)}</p>
+            <p aria-live="polite" className="ml-auto text-sm text-zinc-500">
+              {formatProductCount(products.length)}
+            </p>
           </div>
 
           {filterError && (
-            <p role="alert" className="text-sm text-red-600">
+            <p id={thresholdError ? THRESHOLD_ERROR_ID : undefined} role="alert" className="text-sm text-red-600">
               {filterError}
             </p>
           )}
@@ -137,6 +143,8 @@ export default function StockPage() {
           />
         </section>
       </main>
+
+      <Notice message={notice} onDismiss={clearNotice} />
 
       {dialog?.kind === "adjust" && (
         <Dialog
