@@ -1,7 +1,7 @@
 
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
 import { PageStatus } from "@/components/PageStatus";
@@ -9,93 +9,33 @@ import { ProductForm } from "@/components/ProductForm";
 import { ProductTable } from "@/components/ProductTable";
 import { StockAdjustmentForm } from "@/components/StockAdjustmentForm";
 import { StockMovementHistory } from "@/components/StockMovementHistory";
-import { ApiError, fetchProducts, type Product, type ProductQuery } from "@/lib/api";
-import { useAuthedLoad } from "@/lib/useAuthedLoad";
-
-type Filters = { below: number | null; q: string };
-
-const NO_FILTERS: Filters = { below: null, q: "" };
-
-/** Mirrors the API: quantity under the threshold and name or SKU containing q. */
-function matchesFilter(product: Product, { below, q }: Filters): boolean {
-  if (below !== null && product.quantity >= below) return false;
-  const needle = q.toLowerCase();
-  return (
-    needle === "" ||
-    product.name.toLowerCase().includes(needle) ||
-    product.sku.toLowerCase().includes(needle)
-  );
-}
-
-function toQuery({ below, q }: Filters): ProductQuery {
-  return { ...(below !== null && { below }), ...(q !== "" && { q }) };
-}
+import type { Product } from "@/lib/api";
+import { useProductList } from "@/lib/useProductList";
 
 export default function ProductsPage() {
-  // The filters that last went through. Responses (create, adjust, the reload below) can
-  // land after they changed, so those read this rather than a render's `active`.
-  const activeRef = useRef<Filters>(NO_FILTERS);
-
-  // Next keeps this page mounted while hidden and reloads it when the user comes back.
-  // Reload with the applied filters (#35); a filter, product or adjustment applied while
-  // that request is out changes the data, so useAuthedLoad asks again (#43).
   const {
     state,
-    setData: setProducts,
+    active,
+    filterError: listError,
+    filtering: filterLoading,
+    applyFilters,
+    addProduct,
+    replaceProduct,
     signOut: handleUnauthorized,
-  } = useAuthedLoad(() => fetchProducts(toQuery(activeRef.current)));
+  } = useProductList();
 
   const [threshold, setThreshold] = useState("");
   const [searchText, setSearchText] = useState("");
-  const [filterError, setFilterError] = useState("");
-  const [filterLoading, setFilterLoading] = useState(false);
-  const [active, setActive] = useState<Filters>(NO_FILTERS);
+  const [thresholdError, setThresholdError] = useState("");
   const [movementsVersion, setMovementsVersion] = useState(0);
 
   function handleCreated(product: Product) {
-    if (!matchesFilter(product, activeRef.current)) return;
-
-    setProducts((products) => [...products, product]);
+    addProduct(product);
   }
 
   function handleAdjusted(product: Product) {
     setMovementsVersion((version) => version + 1);
-    setProducts((products) =>
-      products
-        .map((item) => (item.id === product.id ? product : item))
-        .filter((item) => matchesFilter(item, activeRef.current)),
-    );
-  }
-
-  /** Reload the list for `next`; true when it worked. */
-  async function applyFilters(next: Filters): Promise<boolean> {
-    if (state.status !== "ready") return false;
-
-    setFilterError("");
-    setFilterLoading(true);
-
-    try {
-      const products = await fetchProducts(toQuery(next));
-
-      setProducts(() => products);
-      activeRef.current = next;
-      setActive(next);
-      return true;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        handleUnauthorized();
-        return false;
-      }
-
-      setFilterError(
-        error instanceof Error
-          ? error.message
-          : "Failed to load products.",
-      );
-      return false;
-    } finally {
-      setFilterLoading(false);
-    }
+    replaceProduct(product);
   }
 
   async function handleFilter() {
@@ -106,23 +46,27 @@ export default function ProductsPage() {
       !Number.isInteger(value) ||
       value < 0
     ) {
-      setFilterError("Enter a non-negative integer threshold.");
+      setThresholdError("Enter a non-negative integer threshold.");
       return;
     }
 
+    setThresholdError("");
     await applyFilters({ ...active, below: value });
   }
 
   async function handleClearFilter() {
+    setThresholdError("");
     if (await applyFilters({ ...active, below: null })) setThreshold("");
   }
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setThresholdError("");
     await applyFilters({ ...active, q: searchText.trim() });
   }
 
   async function handleClearSearch() {
+    setThresholdError("");
     if (await applyFilters({ ...active, q: "" })) setSearchText("");
   }
 
@@ -227,9 +171,9 @@ export default function ProductsPage() {
             </button>
           </div>
 
-          {filterError && (
+          {(thresholdError || listError) && (
             <p role="alert" className="text-sm text-red-600">
-              {filterError}
+              {thresholdError || listError}
             </p>
           )}
         </section>
