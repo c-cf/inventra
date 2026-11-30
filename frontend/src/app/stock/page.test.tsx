@@ -212,6 +212,24 @@ describe("StockPage", () => {
   });
 });
 
+describe("StockPage while an adjustment is being saved", () => {
+  it("keeps the dialog open until the save answers, then confirms it", async () => {
+    let finish: (product: Product) => void = () => {};
+    vi.mocked(adjustStock).mockReturnValue(new Promise((done) => (finish = done)));
+    const user = await renderPage();
+
+    await user.click(screen.getByRole("button", { name: "Adjust KB-001" }));
+    await saveAdjustment(user, "5", "restock");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByRole("dialog", { name: "Adjust stock" })).toBeInTheDocument();
+    await act(async () => finish({ ...keyboard, quantity: 30 }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Mechanical Keyboard now has 30 in stock.");
+  });
+});
+
 describe("StockPage filters", () => {
   it("searches by name or SKU as the user types", async () => {
     const user = await renderPage();
@@ -220,7 +238,7 @@ describe("StockPage filters", () => {
 
     await waitFor(() => expect(listedSkus()).toEqual(["MN-027"]));
     expect(fetchProducts).toHaveBeenLastCalledWith({ q: "mon" });
-    expect(screen.getByText("1 product")).toBeInTheDocument();
+    expect(screen.getByText("1 product")).toHaveAttribute("aria-live", "polite"); // heard as it changes
   });
 
   it("lists products below the low-stock threshold as the user types it", async () => {
@@ -266,13 +284,28 @@ describe("StockPage filters", () => {
     expect(fetchProducts).toHaveBeenLastCalledWith({});
   });
 
-  it.each(["-1", "2.5"])("rejects the threshold %j without calling the API", async (threshold) => {
+  it.each(["-1", "2.5", "1e", "99999999999999999999"])(
+    "rejects the threshold %j without calling the API",
+    async (threshold) => {
+      const user = await renderPage();
+
+      await user.type(screen.getByLabelText("Low stock below"), threshold);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Enter a non-negative integer threshold.");
+      expect(screen.getByLabelText("Low stock below")).toHaveAccessibleDescription(
+        "Enter a non-negative integer threshold.",
+      );
+      expect(fetchProducts).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("accepts a threshold of 0, which lists nothing", async () => {
     const user = await renderPage();
 
-    await user.type(screen.getByLabelText("Low stock below"), threshold);
+    await user.type(screen.getByLabelText("Low stock below"), "0");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a non-negative integer threshold.");
-    expect(fetchProducts).toHaveBeenCalledOnce();
+    await waitFor(() => expect(fetchProducts).toHaveBeenLastCalledWith({ below: 0 }));
+    expect(await screen.findByText("No products match these filters.")).toBeInTheDocument();
   });
 
   it("drops a product that an adjustment lifts to the threshold", async () => {

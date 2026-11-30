@@ -107,4 +107,14 @@ describe("StockMovementHistory", () => {
     expect(screen.getByRole("cell", { name: "supplier delivery" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "restock" })).not.toBeInTheDocument();
   });
+
+  it("lets keyboard users reach the history to scroll it", async () => {
+    vi.mocked(fetchStockMovements).mockResolvedValue([movement(1, 5, "restock")]);
+
+    render(<StockMovementHistory product={keyboard} onUnauthorized={onUnauthorized} />);
+
+    const region = await screen.findByRole("region", { name: "Stock movements of KB-001" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toContainElement(screen.getByRole("table"));
+  });
 });

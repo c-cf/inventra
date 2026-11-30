@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,7 +69,7 @@ describe("ProductsPage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Products" })).toBeInTheDocument();
     expect(screen.getByText("alice")).toBeInTheDocument();
-    expect(screen.getByText("1 product")).toBeInTheDocument();
+    expect(screen.getByText("1 product")).toHaveAttribute("aria-live", "polite"); // heard as it changes
     expect(fetchProducts).toHaveBeenCalledWith({}); // no search yet
   });
 
@@ -143,12 +143,28 @@ describe("ProductsPage", () => {
     await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith("/login"));
   });
 
-  it("leaves stock levels, adjustments and movement history to /stock", async () => {
+  it("leaves adjustments, the low-stock threshold and movement history to /stock", async () => {
     await renderPage();
 
-    expect(screen.queryByLabelText("Low stock threshold")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Adjust product")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Movement product")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/low stock/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /adjust/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /history/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/stock change|movement/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open until a slow create answers, then confirms it", async () => {
+    let finish: (product: Product) => void = () => {};
+    vi.mocked(createProduct).mockReturnValue(new Promise((done) => (finish = done)));
+    const user = await renderPage();
+
+    await createInDialog(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByRole("dialog", { name: "Add product" })).toBeInTheDocument();
+    await act(async () => finish(mouse));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Added Mouse (MS-002).");
   });
 
   it("says there are no products yet when the catalogue is empty", async () => {

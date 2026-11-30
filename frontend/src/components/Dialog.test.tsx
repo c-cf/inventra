@@ -1,9 +1,24 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { Dialog } from "@/components/Dialog";
+import { Dialog, useDialogHold } from "@/components/Dialog";
+
+/** Stands in for a form that holds the dialog open while its request is out. */
+function SavingForm() {
+  const hold = useDialogHold();
+  return (
+    <>
+      <button type="button" onClick={() => hold(true)}>
+        Save
+      </button>
+      <button type="button" onClick={() => hold(false)}>
+        Saved
+      </button>
+    </>
+  );
+}
 
 /** A page with a button that opens a small form in the dialog. */
 function Harness({ onClose = () => {} }: { onClose?: () => void }) {
@@ -133,5 +148,75 @@ describe("Dialog", () => {
 
     await user.keyboard("{Escape}");
     expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps Shift+Tab and Tab inside when the dialog itself has the focus", async () => {
+    render(
+      <Dialog title="History" onClose={() => {}}>
+        <p>No movements.</p>
+        <button type="button">Done</button>
+      </Dialog>,
+    );
+    const user = userEvent.setup();
+    const dialog = screen.getByRole("dialog", { name: "History" });
+    expect(dialog).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+
+    dialog.focus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
+  it("stays open on a press on the backdrop's scrollbar", () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Adjust stock" onClose={onClose}>
+        <input aria-label="Stock change" />
+      </Dialog>,
+    );
+    const backdrop = screen.getByTestId("dialog-backdrop");
+    // jsdom has no layout: the scrollbar is what lies right of the client area.
+    Object.defineProperty(backdrop, "clientWidth", { configurable: true, value: 980 });
+
+    fireEvent.mouseDown(backdrop, { clientX: 990 });
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(backdrop, { clientX: 10 });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("leaves Escape to an input method that is composing", () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Add product" onClose={onClose}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
+
+    fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Escape", isComposing: true });
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("cannot be dismissed while a form inside holds it, and can be once it lets go", async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Adjust stock" onClose={onClose}>
+        <SavingForm />
+      </Dialog>,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.keyboard("{Escape}");
+    fireEvent.mouseDown(screen.getByTestId("dialog-backdrop"));
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Saved" }));
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

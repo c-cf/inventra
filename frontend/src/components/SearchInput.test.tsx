@@ -139,4 +139,27 @@ describe("SearchInput", () => {
     wait(SEARCH_DELAY_MS);
     expect(onSearch).toHaveBeenCalledOnce();
   });
+
+  it("waits for an input method to finish composing before searching", () => {
+    render(<Harness />);
+
+    fireEvent.compositionStart(box());
+    type("ㄓ"); // Zhuyin still being composed
+    wait(SEARCH_DELAY_MS);
+    expect(onSearch).not.toHaveBeenCalled();
+
+    fireEvent.change(box(), { target: { value: "中" } });
+    fireEvent.compositionEnd(box());
+    wait(SEARCH_DELAY_MS);
+    expect(onSearch).toHaveBeenCalledExactlyOnceWith("中");
+  });
+
+  it("leaves Escape to an input method that is composing", () => {
+    render(<Harness initial="key" />);
+
+    fireEvent.keyDown(box(), { key: "Escape", isComposing: true });
+
+    expect(box()).toHaveValue("key");
+    expect(onSearch).not.toHaveBeenCalled();
+  });
 });

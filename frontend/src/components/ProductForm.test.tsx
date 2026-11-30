@@ -154,4 +154,13 @@ describe("ProductForm", () => {
     await waitFor(() => expect(onUnauthorized).toHaveBeenCalledOnce());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("keeps Cancel disabled while the product is being created", async () => {
+    createProductMock.mockReturnValue(new Promise(() => {}));
+    render(<ProductForm onCreated={vi.fn()} onCancel={vi.fn()} />);
+
+    await fillAndSubmit({ sku: "MS-002", name: "Mouse", price: "25", quantity: "10" });
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
 });

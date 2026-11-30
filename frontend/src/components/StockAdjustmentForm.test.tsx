@@ -194,4 +194,26 @@ describe("StockAdjustmentForm", () => {
     expect(adjustStock).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(/select a product/i);
   });
+
+  it("keeps Cancel disabled while the adjustment is being saved", async () => {
+    vi.mocked(adjustStock).mockReturnValue(new Promise(() => {}));
+    render(form([keyboard], 1));
+    const user = userEvent.setup();
+
+    await fill(user, "5", "restock");
+    await user.click(screen.getByRole("button", { name: "Save adjustment" }));
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+
+  it("announces the preview through a live region that is there from the start", async () => {
+    const { container } = render(form([keyboard], 1));
+    const user = userEvent.setup();
+    const region = container.querySelector('[aria-live="polite"]');
+    expect(region).toBeEmptyDOMElement();
+
+    await fill(user, "5", "");
+
+    expect(region).toHaveTextContent("On hand: 25 → 30");
+  });
 });

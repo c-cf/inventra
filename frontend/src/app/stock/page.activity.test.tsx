@@ -115,7 +115,7 @@ describe("StockPage when the user comes back to it", () => {
     expect(fetchProducts).toHaveBeenLastCalledWith({ below: 30, q: "m" });
     await waitFor(() => expect(listedSkus()).toEqual(["KB-001", "MN-027"]));
     expect(screen.getByRole("searchbox", { name: "Search products" })).toHaveValue("m");
-    expect(screen.getByLabelText("Low stock below")).toHaveValue(30);
+    expect(screen.getByLabelText("Low stock below")).toHaveValue("30");
   });
 
   it("keeps a stock adjustment made before the reload lands (#43)", async () => {
