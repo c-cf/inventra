@@ -6,6 +6,26 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
+test("a product is added from a dialog and found by typing in the search box", async ({ page }) => {
+  const sku = uniqueSku("E2E-DIALOG");
+  await page.getByRole("button", { name: "Add product" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add product" });
+  await expect(dialog.getByRole("textbox", { name: "SKU", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape"); // closes without creating anything
+  await expect(dialog).toHaveCount(0);
+
+  await addProduct(page, { sku, name: "E2E Dialog Lamp", price: "12", quantity: "4" });
+  await expect(page.getByRole("status")).toHaveText(`Added E2E Dialog Lamp (${sku}).`);
+
+  await page.getByRole("searchbox", { name: "Search products" }).fill(sku.toLowerCase());
+  await expect(page.getByRole("link", { name: "KB-001" })).toHaveCount(0); // no button to press
+  await expect(page.getByRole("link", { name: sku })).toBeVisible();
+  await expect(page.getByText("1 product", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(page.getByRole("link", { name: "KB-001" })).toBeVisible();
+});
+
 test("a product is edited on its own page", async ({ page }) => {
   const sku = uniqueSku("E2E-EDIT");
   await addProduct(page, { sku, name: "E2E Old Name", price: "15", quantity: "1" });
@@ -61,11 +81,13 @@ test("a product added while the list reloads stays listed (#43)", async ({ page 
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Products" }).click();
   await staleServed;
 
-  await page.getByRole("textbox", { name: "SKU", exact: true }).fill(sku);
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("E2E Race Widget");
-  await page.getByRole("spinbutton", { name: "Price", exact: true }).fill("7");
-  await page.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("2");
   await page.getByRole("button", { name: "Add product" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add product" });
+  await dialog.getByRole("textbox", { name: "SKU", exact: true }).fill(sku);
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("E2E Race Widget");
+  await dialog.getByRole("spinbutton", { name: "Price", exact: true }).fill("7");
+  await dialog.getByRole("spinbutton", { name: "Quantity", exact: true }).fill("2");
+  await dialog.getByRole("button", { name: "Create product" }).click();
   await expect(page.getByRole("link", { name: sku })).toBeVisible();
   releaseList();
   await (await staleDelivered).finished();
