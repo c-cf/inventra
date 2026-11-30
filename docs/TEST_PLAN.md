@@ -68,9 +68,9 @@ and invalid classes and tested at their edges:
 | Username                       | 3 and 150 characters              | 2, 151, a space                  | `test_users.py`, `UserCreateForm.test.tsx` |
 | Order line quantity            | 1                                 | 0, -1, 1.5, 10^20                | `test_orders.py`, `OrderForm.test.tsx` |
 | Ids in paths and bodies        | ids returned by the API           | 10^20 (overflows SQLite)         | `test_orders.py`, `test_products_query.py`, `test_users.py` |
-| Low-stock threshold            | quantity == threshold is *not* low; blank means no filter | negative, fractional | `stock/page.test.tsx`, `test_inventory.py` |
+| Low-stock threshold            | 0; quantity == threshold is *not* low; blank means no filter | negative, fractional, `1e`, above 2^53 − 1 | `stock/page.test.tsx`, `test_inventory.py` |
 | Product price                  | typical prices with cents (9.99, 12.5) | -1, 2,000,000,000, infinity (`1e309`); client: above 1,000,000,000 | `test_products.py`, `test_products_query.py`, `ProductEditForm.test.tsx` |
-| Search text                    | `%`, `_`, `!` matched literally; non-ASCII names; blank or whitespace means no filter | (the 100-character limit is enforced by the schema but not tested) | `test_products_query.py` |
+| Search text                    | `%`, `_`, `!` matched literally; non-ASCII names; blank or whitespace means no filter; nothing is searched while an input method is composing | the 100-character limit: the search box stops at 100 (`maxLength`); the API schema's limit is not tested | `test_products_query.py`, `SearchInput.test.tsx` |
 
 **State transition testing.** Orders follow this model; every valid edge and
 the invalid ones below are tested (`test_orders.py`,
