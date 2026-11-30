@@ -1,120 +1,101 @@
-
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 
 import { AppHeader } from "@/components/AppHeader";
+import { Dialog } from "@/components/Dialog";
+import { Notice } from "@/components/Notice";
 import { PageStatus } from "@/components/PageStatus";
 import { ProductForm } from "@/components/ProductForm";
 import { ProductTable } from "@/components/ProductTable";
+import { SearchInput } from "@/components/SearchInput";
 import type { Product } from "@/lib/api";
+import { formatProductCount } from "@/lib/format";
+import { useNotice } from "@/lib/useNotice";
 import { useProductList } from "@/lib/useProductList";
 
 export default function ProductsPage() {
-  const {
-    state,
-    filterError,
-    filtering: filterLoading,
-    applyFilters,
-    addProduct,
-    signOut: handleUnauthorized,
-  } = useProductList();
-
+  const list = useProductList();
+  const { notice, showNotice, clearNotice } = useNotice();
   const [searchText, setSearchText] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  if (list.state.status === "loading") return <PageStatus message="Loading products..." />;
+  if (list.state.status === "error") return <PageStatus message={list.state.message} error />;
+
+  const products = list.state.data;
+  const query = list.active.q;
 
   function handleCreated(product: Product) {
-    addProduct(product);
+    setAdding(false);
+    const listed = list.addProduct(product);
+    const added = `Added ${product.name} (${product.sku}).`;
+    showNotice(listed ? added : `${added} It is hidden by the current search.`);
   }
-
-  async function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await applyFilters({ q: searchText.trim() });
-  }
-
-  async function handleClearSearch() {
-    if (await applyFilters({ q: "" })) setSearchText("");
-  }
-
-  if (state.status === "loading") return <PageStatus message="Loading products..." />;
-  if (state.status === "error") return <PageStatus message={state.message} error />;
 
   return (
     <div className="min-h-screen">
-      <AppHeader user={state.user} />
+      <AppHeader user={list.state.user} />
 
       <main className="mx-auto max-w-5xl space-y-6 p-6">
-        <div>
-          <h1 className="text-2xl font-bold">Products</h1>
-          <p className="text-sm text-zinc-500">
-            Manage the product catalogue.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">Products</h1>
+            <p className="text-sm text-zinc-500">The catalogue: SKUs, names and prices.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="size-4">
+              <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
+            </svg>
+            Add product
+          </button>
         </div>
 
-        {/* Product Creation */}
-        <ProductForm
-          onCreated={handleCreated}
-          onUnauthorized={handleUnauthorized}
-        />
+        <Notice message={notice} onDismiss={clearNotice} />
 
-        {/* Search */}
-        <section className="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-          <h2 className="text-lg font-semibold">
-            Find Products
-          </h2>
-
-          <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-3">
-            <div className="flex-1">
-              <label htmlFor="product-search" className="mb-1 block text-sm font-medium">
-                Search products
-              </label>
-              <input
-                id="product-search"
-                type="search"
-                placeholder="Name or SKU"
-                value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
-                className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={filterLoading}
-              className="rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              Search
-            </button>
-
-            <button
-              type="button"
-              onClick={handleClearSearch}
-              disabled={filterLoading}
-              className="rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
-            >
-              Clear search
-            </button>
-          </form>
-
-          {filterError && (
-            <p role="alert" className="text-sm text-red-600">
-              {filterError}
-            </p>
-          )}
-        </section>
-
-        {/* Product List */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Product List</h2>
-
-            <p className="text-sm text-zinc-500">
-              {state.data.length} items
-            </p>
+        <section aria-label="Product list" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchInput
+              label="Search products"
+              placeholder="Search by name or SKU"
+              value={searchText}
+              onChange={setSearchText}
+              onSearch={(q) => void list.applyFilters({ q })}
+              busy={list.filtering}
+            />
+            <p className="ml-auto text-sm text-zinc-500">{formatProductCount(products.length)}</p>
           </div>
 
-          <ProductTable products={state.data} />
+          {list.filterError && (
+            <p role="alert" className="text-sm text-red-600">
+              {list.filterError}
+            </p>
+          )}
+
+          <ProductTable
+            products={products}
+            emptyMessage={query ? `No products match “${query}”.` : "No products yet."}
+          />
         </section>
       </main>
+
+      {adding && (
+        <Dialog
+          title="Add product"
+          description="A new product in the catalogue."
+          onClose={() => setAdding(false)}
+        >
+          <ProductForm
+            onCreated={handleCreated}
+            onCancel={() => setAdding(false)}
+            onUnauthorized={list.signOut}
+          />
+        </Dialog>
+      )}
     </div>
   );
 }
