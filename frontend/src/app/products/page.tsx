@@ -7,67 +7,32 @@ import { AppHeader } from "@/components/AppHeader";
 import { PageStatus } from "@/components/PageStatus";
 import { ProductForm } from "@/components/ProductForm";
 import { ProductTable } from "@/components/ProductTable";
-import { StockAdjustmentForm } from "@/components/StockAdjustmentForm";
-import { StockMovementHistory } from "@/components/StockMovementHistory";
 import type { Product } from "@/lib/api";
 import { useProductList } from "@/lib/useProductList";
 
 export default function ProductsPage() {
   const {
     state,
-    active,
-    filterError: listError,
+    filterError,
     filtering: filterLoading,
     applyFilters,
     addProduct,
-    replaceProduct,
     signOut: handleUnauthorized,
   } = useProductList();
 
-  const [threshold, setThreshold] = useState("");
   const [searchText, setSearchText] = useState("");
-  const [thresholdError, setThresholdError] = useState("");
-  const [movementsVersion, setMovementsVersion] = useState(0);
 
   function handleCreated(product: Product) {
     addProduct(product);
   }
 
-  function handleAdjusted(product: Product) {
-    setMovementsVersion((version) => version + 1);
-    replaceProduct(product);
-  }
-
-  async function handleFilter() {
-    const value = Number(threshold);
-
-    if (
-      threshold.trim() === "" ||
-      !Number.isInteger(value) ||
-      value < 0
-    ) {
-      setThresholdError("Enter a non-negative integer threshold.");
-      return;
-    }
-
-    setThresholdError("");
-    await applyFilters({ ...active, below: value });
-  }
-
-  async function handleClearFilter() {
-    setThresholdError("");
-    if (await applyFilters({ ...active, below: null })) setThreshold("");
-  }
-
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setThresholdError("");
-    await applyFilters({ ...active, q: searchText.trim() });
+    await applyFilters({ q: searchText.trim() });
   }
 
   async function handleClearSearch() {
-    setThresholdError("");
-    if (await applyFilters({ ...active, q: "" })) setSearchText("");
+    if (await applyFilters({ q: "" })) setSearchText("");
   }
 
   if (state.status === "loading") return <PageStatus message="Loading products..." />;
@@ -81,7 +46,7 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-2xl font-bold">Products</h1>
           <p className="text-sm text-zinc-500">
-            Manage products and inventory.
+            Manage the product catalogue.
           </p>
         </div>
 
@@ -91,7 +56,7 @@ export default function ProductsPage() {
           onUnauthorized={handleUnauthorized}
         />
 
-        {/* Search and Low Stock Filter */}
+        {/* Search */}
         <section className="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
           <h2 className="text-lg font-semibold">
             Find Products
@@ -130,66 +95,12 @@ export default function ProductsPage() {
             </button>
           </form>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <label
-                htmlFor="low-stock-threshold"
-                className="mb-1 block text-sm font-medium"
-              >
-                Low stock threshold
-              </label>
-
-              <input
-                id="low-stock-threshold"
-                type="number"
-                min="0"
-                step="1"
-                value={threshold}
-                onChange={(event) =>
-                  setThreshold(event.target.value)
-                }
-                className="w-44 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleFilter}
-              disabled={filterLoading}
-              className="rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              Filter
-            </button>
-
-            <button
-              type="button"
-              onClick={handleClearFilter}
-              disabled={filterLoading}
-              className="rounded-md border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
-            >
-              Clear Filter
-            </button>
-          </div>
-
-          {(thresholdError || listError) && (
+          {filterError && (
             <p role="alert" className="text-sm text-red-600">
-              {thresholdError || listError}
+              {filterError}
             </p>
           )}
         </section>
-
-        {/* Stock Adjustment */}
-        <StockAdjustmentForm
-          products={state.data}
-          onAdjusted={handleAdjusted}
-          onUnauthorized={handleUnauthorized}
-        />
-
-        <StockMovementHistory
-          products={state.data}
-          onUnauthorized={handleUnauthorized}
-          refreshKey={movementsVersion}
-        />
 
         {/* Product List */}
         <section className="space-y-3">

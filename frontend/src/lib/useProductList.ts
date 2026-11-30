@@ -32,6 +32,11 @@ export function useProductList() {
   // The filters that last went through. Responses (create, adjust, the reload below) can
   // land after they changed, so those read this rather than a render's `active`.
   const activeRef = useRef<ProductFilters>(NO_FILTERS);
+  // The filters last asked for: changing one filter keeps the other as the user set it,
+  // even while the request for it is still out.
+  const requested = useRef<ProductFilters>(NO_FILTERS);
+  // Filters apply as the user types, so requests overlap; only the latest one counts.
+  const latestRequest = useRef(0);
 
   // Next keeps a page mounted while hidden and reloads it when the user comes back.
   // Reload with the applied filters (#35); a filter, product or adjustment applied while
@@ -44,21 +49,28 @@ export function useProductList() {
   const [filterError, setFilterError] = useState("");
   const [filtering, setFiltering] = useState(false);
 
-  /** Reload the list for `next`; true when it worked. */
-  async function applyFilters(next: ProductFilters): Promise<boolean> {
+  /** Reload the list with `change` applied to the filters; true when it was shown. */
+  async function applyFilters(change: Partial<ProductFilters>): Promise<boolean> {
     if (state.status !== "ready") return false;
+
+    const next = { ...requested.current, ...change };
+    requested.current = next;
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
 
     setFilterError("");
     setFiltering(true);
 
     try {
       const products = await fetchProducts(toQuery(next));
+      if (!isLatest()) return false;
 
       setData(() => products);
       activeRef.current = next;
       setActive(next);
       return true;
     } catch (error) {
+      if (!isLatest()) return false;
       if (error instanceof ApiError && error.status === 401) {
         signOut();
         return false;
@@ -67,7 +79,7 @@ export function useProductList() {
       setFilterError(error instanceof Error ? error.message : "Failed to load products.");
       return false;
     } finally {
-      setFiltering(false);
+      if (isLatest()) setFiltering(false);
     }
   }
 
