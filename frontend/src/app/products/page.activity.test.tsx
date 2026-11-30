@@ -1,11 +1,10 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Activity, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProductsPage from "@/app/products/page";
 import {
-  adjustStock,
   createProduct,
   fetchMe,
   fetchProducts,
@@ -21,7 +20,6 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   fetchProducts: vi.fn(),
   fetchStockMovements: vi.fn(),
   createProduct: vi.fn(),
-  adjustStock: vi.fn(),
 }));
 
 function product(id: number, sku: string, name: string, quantity: number): Product {
@@ -60,16 +58,6 @@ async function serveCreate({ sku, name, price, quantity }: ProductInput): Promis
   return created;
 }
 
-async function serveAdjust(productId: number, change: number): Promise<Product> {
-  stock = stock.map((p) => (p.id === productId ? { ...p, quantity: p.quantity + change } : p));
-  return stock.find((p) => p.id === productId) as Product;
-}
-
-function quantityOf(sku: string): string {
-  const row = screen.getByRole("link", { name: sku }).closest("tr") as HTMLElement;
-  return within(row).getAllByRole("cell")[3].textContent ?? "";
-}
-
 function listedSkus(): string[] {
   return screen.queryAllByRole("link", { name: /^[A-Z]{2}-\d{3}$/ }).map((link) => link.textContent ?? "");
 }
@@ -92,7 +80,6 @@ beforeEach(() => {
   vi.mocked(fetchMe).mockReset().mockResolvedValue({ id: 1, username: "alice", role: "admin" });
   vi.mocked(fetchProducts).mockReset().mockImplementation(serveProducts);
   vi.mocked(createProduct).mockReset().mockImplementation(serveCreate);
-  vi.mocked(adjustStock).mockReset().mockImplementation(serveAdjust);
 });
 
 describe("ProductsPage when the user comes back to it (#35)", () => {
@@ -107,18 +94,6 @@ describe("ProductsPage when the user comes back to it (#35)", () => {
     expect(fetchProducts).toHaveBeenLastCalledWith({ q: "mouse" });
     await waitFor(() => expect(listedSkus()).toEqual(["MS-001"]));
     expect(screen.getByLabelText("Search products")).toHaveValue("mouse");
-  });
-
-  it("reloads with the low-stock threshold that was applied", async () => {
-    const { rerender, user } = await renderPage();
-    await user.type(screen.getByLabelText("Low stock threshold"), "10");
-    await user.click(screen.getByRole("button", { name: "Filter" }));
-    await waitFor(() => expect(listedSkus()).toEqual(["MN-027"]));
-
-    await leaveAndComeBack(rerender);
-
-    expect(fetchProducts).toHaveBeenLastCalledWith({ below: 10 });
-    await waitFor(() => expect(listedSkus()).toEqual(["MN-027"]));
   });
 
   it("reloads with the applied search, not text typed but never searched for", async () => {
@@ -215,24 +190,5 @@ describe("ProductsPage when the user changes the list while the reload is out (#
     expect(listedSkus()).toContain("HB-001");
     await waitFor(() => expect(fetchProducts).toHaveBeenCalledTimes(3)); // load, reload, again
     await waitFor(() => expect(listedSkus()).toEqual(["KB-001", "MS-001", "MN-027", "HB-001"]));
-  });
-
-  it("keeps a stock adjustment made before the reload lands", async () => {
-    const { rerender, user } = await renderPage();
-    const reload = deferred<Product[]>();
-    vi.mocked(fetchProducts).mockReturnValueOnce(reload.promise);
-    const answerFromBefore = await serveProducts();
-
-    await leaveAndComeBack(rerender);
-    await user.selectOptions(screen.getByLabelText("Adjust product"), "1");
-    await user.type(screen.getByLabelText("Stock change"), "5");
-    await user.type(screen.getByLabelText("Adjustment reason"), "restock");
-    await user.click(screen.getByRole("button", { name: "Adjust Stock" }));
-    await screen.findByText("Mechanical Keyboard now has 30 in stock.");
-    await act(async () => reload.resolve(answerFromBefore)); // still says 25
-
-    expect(quantityOf("KB-001")).toBe("30");
-    await waitFor(() => expect(fetchProducts).toHaveBeenCalledTimes(3));
-    await waitFor(() => expect(quantityOf("KB-001")).toBe("30"));
   });
 });

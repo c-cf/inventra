@@ -18,7 +18,7 @@ function requestFor(path: string, cookie?: string) {
 }
 
 describe("proxy", () => {
-  it.each(["/products", "/products/7", "/orders", "/orders/new", "/orders/3", "/users", "/account"])(
+  it.each(["/products", "/products/7", "/stock", "/orders", "/orders/new", "/orders/3", "/users", "/account"])(
     "guards %s",
     (url) => {
       expect(doesProxyMatch({ config, nextConfig, url })).toBe(true);

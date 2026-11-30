@@ -11,10 +11,14 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   logout: vi.fn(),
 }));
 
+const location = { pathname: "/products" };
+vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
+
 beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(logout).mockReset().mockResolvedValue(undefined);
   vi.mocked(hardNavigate).mockReset();
+  location.pathname = "/products";
 });
 
 describe("AppHeader", () => {
@@ -50,12 +54,26 @@ describe("AppHeader", () => {
     expect(hardNavigate).not.toHaveBeenCalled();
   });
 
-  it("links to the products and orders pages", () => {
+  it("links to the products, stock and orders pages", () => {
     render(<AppHeader user={{ id: 1, username: "alice", role: "admin" }} />);
 
     const nav = screen.getByRole("navigation");
     expect(within(nav).getByRole("link", { name: "Products" })).toHaveAttribute("href", "/products");
+    expect(within(nav).getByRole("link", { name: "Stock" })).toHaveAttribute("href", "/stock");
     expect(within(nav).getByRole("link", { name: "Orders" })).toHaveAttribute("href", "/orders");
+  });
+
+  it.each([
+    ["/products", "Products"],
+    ["/products/7", "Products"],
+    ["/stock", "Stock"],
+    ["/orders/new", "Orders"],
+  ])("marks the section of %s as the current page", (pathname, section) => {
+    location.pathname = pathname;
+    render(<AppHeader user={{ id: 1, username: "alice", role: "admin" }} />);
+
+    const current = within(screen.getByRole("navigation")).getAllByRole("link", { current: "page" });
+    expect(current.map((link) => link.textContent)).toEqual([section]);
   });
 
   it("shows admins a link to user management", () => {

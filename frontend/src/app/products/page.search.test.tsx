@@ -51,35 +51,6 @@ describe("ProductsPage search", () => {
     expect(fetchProducts).toHaveBeenLastCalledWith({ q: "key" });
   });
 
-  it("keeps the search when the low-stock filter is applied", async () => {
-    const user = await renderPage();
-    vi.mocked(fetchProducts).mockResolvedValueOnce([keyboard]).mockResolvedValueOnce([keyboard]);
-
-    await search(user, "key");
-    await waitFor(() => expect(fetchProducts).toHaveBeenCalledTimes(2));
-    await user.type(screen.getByLabelText("Low stock threshold"), "5");
-    await user.click(screen.getByRole("button", { name: "Filter" }));
-
-    await waitFor(() => expect(fetchProducts).toHaveBeenLastCalledWith({ below: 5, q: "key" }));
-  });
-
-  it("clearing the search keeps the low-stock filter", async () => {
-    const user = await renderPage();
-    vi.mocked(fetchProducts)
-      .mockResolvedValueOnce([keyboard])
-      .mockResolvedValueOnce([keyboard])
-      .mockResolvedValueOnce([keyboard]);
-
-    await user.type(screen.getByLabelText("Low stock threshold"), "5");
-    await user.click(screen.getByRole("button", { name: "Filter" }));
-    await search(user, "key");
-    await waitFor(() => expect(fetchProducts).toHaveBeenCalledTimes(3));
-    await user.click(screen.getByRole("button", { name: "Clear search" }));
-
-    await waitFor(() => expect(fetchProducts).toHaveBeenLastCalledWith({ below: 5 }));
-    expect(screen.getByLabelText("Search products")).toHaveValue("");
-  });
-
   it("does not add a created product that does not match the search", async () => {
     const user = await renderPage();
     vi.mocked(fetchProducts).mockResolvedValueOnce([keyboard]);

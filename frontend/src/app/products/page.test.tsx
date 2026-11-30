@@ -4,14 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProductsPage from "@/app/products/page";
-import {
-  ApiError,
-  adjustStock,
-  createProduct,
-  fetchMe,
-  fetchProducts,
-  fetchStockMovements,
-} from "@/lib/api";
+import { ApiError, createProduct, fetchMe, fetchProducts } from "@/lib/api";
 import { hardNavigate } from "@/lib/hardNavigate";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -19,8 +12,6 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   fetchMe: vi.fn(),
   fetchProducts: vi.fn(),
   createProduct: vi.fn(),
-  adjustStock: vi.fn(),
-  fetchStockMovements: vi.fn(),
 }));
 
 const alice = {
@@ -41,11 +32,9 @@ const keyboard = {
 beforeEach(() => {
   window.localStorage.clear();
 
-  vi.mocked(fetchStockMovements).mockReset();
   vi.mocked(fetchMe).mockReset();
   vi.mocked(fetchProducts).mockReset();
   vi.mocked(createProduct).mockReset();
-  vi.mocked(adjustStock).mockReset();
 });
 
 describe("ProductsPage", () => {
@@ -179,132 +168,15 @@ describe("ProductsPage", () => {
     });
   });
 
-  // Inventory TDD: Low Stock Filter
-  it("filters products by low stock threshold", async () => {
-
-    vi.mocked(fetchMe).mockResolvedValue(alice);
-
-    vi.mocked(fetchProducts)
-      .mockResolvedValueOnce([keyboard])
-      .mockResolvedValueOnce([]);
-
-    render(<ProductsPage />);
-
-    await screen.findByText("Mechanical Keyboard");
-
-    const user = userEvent.setup();
-
-    await user.type(
-      screen.getByLabelText("Low stock threshold"),
-      "5",
-    );
-
-    await user.click(
-      screen.getByRole("button", { name: "Filter" }),
-    );
-
-    await waitFor(() => {
-      expect(fetchProducts).toHaveBeenCalledWith({ below: 5 });
-    });
-
-    expect(
-      await screen.findByText("No products yet."),
-    ).toBeInTheDocument();
-  });
-
-  // Inventory TDD: Stock Adjustment
-  it("adjusts product stock and updates the displayed quantity", async () => {
-
+  it("leaves stock levels, adjustments and movement history to /stock", async () => {
     vi.mocked(fetchMe).mockResolvedValue(alice);
     vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
 
-    vi.mocked(adjustStock).mockResolvedValue({
-      ...keyboard,
-      quantity: 30,
-    });
-
     render(<ProductsPage />);
-
     await screen.findByText("Mechanical Keyboard");
 
-    const user = userEvent.setup();
-
-    await user.selectOptions(
-      screen.getByLabelText("Adjust product"),
-      "1",
-    );
-
-    await user.type(
-      screen.getByLabelText("Stock change"),
-      "5",
-    );
-
-    await user.type(
-      screen.getByLabelText("Adjustment reason"),
-      "restock",
-    );
-
-    await user.click(
-      screen.getByRole("button", { name: "Adjust Stock" }),
-    );
-
-    await waitFor(() => {
-      expect(adjustStock).toHaveBeenCalledWith(1,
-        5,
-        "restock",
-      );
-    });
-
-    expect(
-      await screen.findByText("30"),
-    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Low stock threshold")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Adjust product")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Movement product")).not.toBeInTheDocument();
   });
-});
-
-
-it("displays stock movement history for a selected product", async () => {
-
-  vi.mocked(fetchMe).mockResolvedValue(alice);
-  vi.mocked(fetchProducts).mockResolvedValue([keyboard]);
-
-  vi.mocked(fetchStockMovements).mockResolvedValue([
-    {
-      id: 1,
-      product_id: 1,
-      change: 5,
-      reason: "restock",
-      created_at: "2026-11-22T10:00:00",
-    },
-    {
-      id: 2,
-      product_id: 1,
-      change: -2,
-      reason: "sold",
-      created_at: "2026-11-22T11:00:00",
-    },
-  ]);
-
-  render(<ProductsPage />);
-
-  await screen.findByText("Mechanical Keyboard");
-
-  const user = userEvent.setup();
-
-  await user.selectOptions(
-    screen.getByLabelText("Movement product"),
-    "1",
-  );
-
-  await user.click(
-    screen.getByRole("button", { name: "View Movements" }),
-  );
-
-  await waitFor(() => {
-    expect(fetchStockMovements).toHaveBeenCalledWith(1);
-  });
-
-  expect(await screen.findByText("restock")).toBeInTheDocument();
-  expect(screen.getByText("sold")).toBeInTheDocument();
-  expect(screen.getByText("+5")).toBeInTheDocument();
-  expect(screen.getByText("-2")).toBeInTheDocument();
 });
