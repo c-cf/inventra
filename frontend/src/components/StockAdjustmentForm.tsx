@@ -115,6 +115,8 @@ export function StockAdjustmentForm({
           onChange={(event) => setChange(event.target.value)}
           placeholder="e.g. 5 or -2"
           aria-describedby="stock-change-hint"
+          // Opened for a product: the change is the first thing left to fill in.
+          data-autofocus={initialProductId ? true : undefined}
           className={fieldClass}
         />
         <p id="stock-change-hint" className="text-xs text-zinc-500">

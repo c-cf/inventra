@@ -21,6 +21,7 @@ type DialogProps = {
 /**
  * A modal dialog over the page. The parent decides when it shows by mounting it
  * (`{open && <Dialog …/>}`), so a closed dialog's form starts empty next time.
+ * It focuses the field marked `data-autofocus`, else its first field, else itself.
  */
 export function Dialog({ title, description, onClose, children }: Readonly<DialogProps>) {
   const titleId = useId();
@@ -29,8 +30,10 @@ export function Dialog({ title, description, onClose, children }: Readonly<Dialo
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const firstField = panel.current?.querySelector<HTMLElement>(FIELDS);
-    (firstField ?? panel.current)?.focus();
+    const field =
+      panel.current?.querySelector<HTMLElement>("[data-autofocus]") ??
+      panel.current?.querySelector<HTMLElement>(FIELDS);
+    (field ?? panel.current)?.focus();
 
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
